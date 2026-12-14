@@ -1,0 +1,6 @@
+{
+  "name": "BIMBINGAN-KU",
+  "description": "Sistem Informasi Penjadwalan Bimbingan dan Konsultasi Akademik untuk perguruan tinggi dan sekolah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
