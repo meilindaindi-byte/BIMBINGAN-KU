@@ -49,11 +49,22 @@ export function AuthPage({
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    const cleanedEmail = loginEmail.trim().toLowerCase();
+    if (!cleanedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanedEmail)) {
+      setError('Masukkan alamat email yang valid (contoh: nama@kampus.ac.id).');
+      return;
+    }
+    if (!loginPassword) {
+      setError('Password wajib diisi.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await apiRequest<{ token: string; user: User }>('/api/auth/login', {
         method: 'POST',
-        body: { email: loginEmail, password: loginPassword },
+        body: { email: cleanedEmail, password: loginPassword },
       });
       onAuthenticated(res.token, res.user);
     } catch (err) {
@@ -66,18 +77,38 @@ export function AuthPage({
   async function handleRegister(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    const cleanedName = regName.trim();
+    const cleanedEmail = regEmail.trim().toLowerCase();
+    const cleanedIdentifier = regIdentifier.trim();
+    const cleanedDepartment = regDepartment.trim();
+    const cleanedRoom = regRoom.trim();
+
+    if (cleanedName.length < 2) {
+      setError('Nama lengkap minimal 2 karakter.');
+      return;
+    }
+    if (!cleanedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanedEmail)) {
+      setError('Format email tidak valid. Pastikan tidak ada spasi atau kesalahan ketik.');
+      return;
+    }
+    if (regPassword.length < 6) {
+      setError('Password minimal 6 karakter.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await apiRequest<{ token: string; user: User }>('/api/auth/register', {
         method: 'POST',
         body: {
-          full_name: regName,
-          email: regEmail,
+          full_name: cleanedName,
+          email: cleanedEmail,
           password: regPassword,
           role: regRole,
-          identifier: regIdentifier,
-          department_or_field: regDepartment,
-          room_or_location: regRoom,
+          identifier: cleanedIdentifier,
+          department_or_field: cleanedDepartment,
+          room_or_location: cleanedRoom,
         },
       });
       onAuthenticated(res.token, res.user);
@@ -91,13 +122,29 @@ export function AuthPage({
   async function handleSetupAdmin(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    const cleanedName = adminName.trim();
+    const cleanedEmail = adminEmail.trim().toLowerCase();
+    if (cleanedName.length < 2) {
+      setError('Nama administrator minimal 2 karakter.');
+      return;
+    }
+    if (!cleanedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanedEmail)) {
+      setError('Format email administrator tidak valid.');
+      return;
+    }
+    if (adminPassword.length < 8) {
+      setError('Kata sandi administrator minimal 8 karakter.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await apiRequest<{ token: string; user: User }>('/api/auth/setup-admin', {
         method: 'POST',
         body: {
-          full_name: adminName,
-          email: adminEmail,
+          full_name: cleanedName,
+          email: cleanedEmail,
           password: adminPassword,
         },
       });
@@ -227,7 +274,7 @@ export function AuthPage({
 
           {/* LOGIN FORM */}
           {mode === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} noValidate className="space-y-4">
               <div className="mb-5">
                 <h2 className="font-display text-xl font-bold text-[#0B1F3A]">Masuk ke BIMBINGAN-KU</h2>
                 <p className="text-sm text-slate-500 mt-1">
@@ -242,6 +289,9 @@ export function AuthPage({
                 <input
                   id="login-email"
                   type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   required
                   autoComplete="email"
                   value={loginEmail}
@@ -285,6 +335,20 @@ export function AuthPage({
                 {submitting ? 'Memverifikasi...' : 'Login'}
               </button>
 
+              <p className="pt-2 text-center text-xs text-slate-600">
+                Belum punya akun?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+                  className="font-semibold text-sky-700 hover:underline cursor-pointer"
+                >
+                  Daftar akun baru di sini
+                </button>
+              </p>
+
               {canSetupAdmin && (
                 <div className="pt-4 mt-4 border-t border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
                   <ShieldCheck className="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
@@ -306,11 +370,11 @@ export function AuthPage({
 
           {/* REGISTER FORM */}
           {mode === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-4">
+            <form onSubmit={handleRegister} noValidate className="space-y-4">
               <div className="mb-4">
                 <h2 className="font-display text-xl font-bold text-[#0B1F3A]">Registrasi Akun Baru</h2>
                 <p className="text-sm text-slate-500 mt-1">
-                  Pilih jenis akun Anda dan lengkapi data akademik untuk mulai menggunakan sistem.
+                  Pilih jenis akun Anda dan lengkapi data untuk langsung masuk ke sistem.
                 </p>
               </div>
 
@@ -362,12 +426,11 @@ export function AuthPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label htmlFor="reg-id" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    {regRole === 'mahasiswa' ? 'NIM / NIS' : 'NIP / NIDN (Opsional)'}
+                    {regRole === 'mahasiswa' ? 'NIM / NIS (Opsional)' : 'NIP / NIDN (Opsional)'}
                   </label>
                   <input
                     id="reg-id"
                     type="text"
-                    required={regRole === 'mahasiswa'}
                     value={regIdentifier}
                     onChange={(e) => setRegIdentifier(e.target.value)}
                     placeholder={regRole === 'mahasiswa' ? '2204010015' : '198501012010121001'}
@@ -377,12 +440,11 @@ export function AuthPage({
 
                 <div>
                   <label htmlFor="reg-dept" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    {regRole === 'mahasiswa' ? 'Program Studi / Kelas' : 'Bidang Keahlian / Mapel'}
+                    {regRole === 'mahasiswa' ? 'Prodi / Kelas (Opsional)' : 'Bidang / Mapel (Opsional)'}
                   </label>
                   <input
                     id="reg-dept"
                     type="text"
-                    required
                     value={regDepartment}
                     onChange={(e) => setRegDepartment(e.target.value)}
                     placeholder={regRole === 'mahasiswa' ? 'S1 Informatika / XII IPA 2' : 'Sistem Informasi / Matematika'}
@@ -414,6 +476,9 @@ export function AuthPage({
                 <input
                   id="reg-email"
                   type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   required
                   autoComplete="email"
                   value={regEmail}
@@ -457,12 +522,26 @@ export function AuthPage({
               >
                 {submitting ? 'Mendaftarkan Akun...' : 'Daftar & Masuk'}
               </button>
+
+              <p className="pt-2 text-center text-xs text-slate-600">
+                Sudah punya akun?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                  className="font-semibold text-sky-700 hover:underline cursor-pointer"
+                >
+                  Login di sini
+                </button>
+              </p>
             </form>
           )}
 
           {/* FIRST-RUN ADMIN SETUP */}
           {mode === 'setup-admin' && canSetupAdmin && (
-            <form onSubmit={handleSetupAdmin} className="space-y-4">
+            <form onSubmit={handleSetupAdmin} noValidate className="space-y-4">
               <div className="mb-4">
                 <h2 className="font-display text-xl font-bold text-[#0B1F3A]">
                   Aktivasi Administrator Pertama

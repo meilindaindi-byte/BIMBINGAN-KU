@@ -379,98 +379,94 @@ async function startServer() {
 
   // --- REGISTER (MAHASISWA / DOSEN) ---
   app.post('/api/auth/register', (req, res) => {
-    const full_name = cleanText(req.body?.full_name, 120);
-    const email = cleanText(req.body?.email, 160).toLowerCase();
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const role = req.body?.role;
-    const identifier = cleanText(req.body?.identifier, 60);
-    const department_or_field = cleanText(req.body?.department_or_field, 140);
-    const room_or_location = cleanText(req.body?.room_or_location, 140);
+    try {
+      const full_name = cleanText(req.body?.full_name, 120);
+      const email = cleanText(req.body?.email, 160).toLowerCase();
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      const role = req.body?.role;
+      const identifier = cleanText(req.body?.identifier, 60);
+      const departmentInput = cleanText(req.body?.department_or_field, 140);
+      const department_or_field =
+        departmentInput || (role === 'mahasiswa' ? 'Program Studi Umum' : 'Pembimbing Akademik');
+      const room_or_location = cleanText(req.body?.room_or_location, 140);
 
-    if (role !== 'mahasiswa' && role !== 'dosen') {
-      res.status(400).json({ error: 'Pilih jenis akun Mahasiswa/Siswa atau Dosen/Guru.' });
-      return;
-    }
-    if (full_name.length < 3) {
-      res.status(400).json({ error: 'Nama lengkap minimal 3 karakter.' });
-      return;
-    }
-    if (!isValidEmail(email)) {
-      res.status(400).json({ error: 'Format email tidak valid.' });
-      return;
-    }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Password minimal 6 karakter.' });
-      return;
-    }
-    if (role === 'mahasiswa' && identifier.length < 3) {
-      res.status(400).json({ error: 'NIM/NIS wajib diisi (minimal 3 karakter).' });
-      return;
-    }
-    if (department_or_field.length < 2) {
-      res.status(400).json({
-        error:
-          role === 'mahasiswa'
-            ? 'Program studi atau kelas wajib diisi.'
-            : 'Mata pelajaran atau bidang keahlian wajib diisi.',
-      });
-      return;
-    }
-
-    const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email);
-    if (existing) {
-      res.status(409).json({ error: 'Email sudah terdaftar. Silakan login atau gunakan email lain.' });
-      return;
-    }
-
-    const nowISO = getNowWIBISO();
-    const passwordHash = hashPassword(password);
-
-    const tx = db.transaction(() => {
-      const info = db
-        .prepare(`
-          INSERT INTO users (full_name, email, password_hash, role, identifier, department_or_field, room_or_location, is_active, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-        `)
-        .run(
-          full_name,
-          email,
-          passwordHash,
-          role,
-          identifier,
-          department_or_field,
-          role === 'dosen' ? room_or_location || 'Ruang Konsultasi Akademik' : '',
-          nowISO
-        );
-
-      const userId = Number(info.lastInsertRowid);
-
-      // Berikan jadwal ketersediaan awal yang dapat diubah oleh dosen baru
-      if (role === 'dosen') {
-        const insertSlot = db.prepare(`
-          INSERT INTO availability_slots (lecturer_id, day_of_week, start_time, end_time, slot_duration_minutes, is_active, created_at)
-          VALUES (?, ?, ?, ?, 60, 1, ?)
-        `);
-        insertSlot.run(userId, 1, '09:00', '12:00', nowISO);
-        insertSlot.run(userId, 3, '09:00', '12:00', nowISO);
-        insertSlot.run(userId, 5, '13:00', '15:00', nowISO);
+      if (role !== 'mahasiswa' && role !== 'dosen') {
+        res.status(400).json({ error: 'Pilih jenis akun Mahasiswa/Siswa atau Dosen/Guru.' });
+        return;
+      }
+      if (full_name.length < 2) {
+        res.status(400).json({ error: 'Nama lengkap minimal 2 karakter.' });
+        return;
+      }
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: 'Format email tidak valid.' });
+        return;
+      }
+      if (password.length < 6) {
+        res.status(400).json({ error: 'Password minimal 6 karakter.' });
+        return;
       }
 
-      logActivity(
-        userId,
-        full_name,
-        role,
-        'Registrasi Akun',
-        `Pengguna baru mendaftar sebagai ${role === 'mahasiswa' ? 'Mahasiswa/Siswa' : 'Dosen/Guru'} (${email}).`
-      );
+      const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email);
+      if (existing) {
+        res.status(409).json({
+          error: 'Email sudah terdaftar di sistem. Silakan gunakan tab Login untuk masuk.',
+        });
+        return;
+      }
 
-      return db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as Record<string, unknown>;
-    });
+      const nowISO = getNowWIBISO();
+      const passwordHash = hashPassword(password);
 
-    const createdRow = tx();
-    const user = serializeUser(createdRow);
-    const token = createSession(user.id);
-    res.status(201).json({ token, user });
+      const tx = db.transaction(() => {
+        const info = db
+          .prepare(`
+            INSERT INTO users (full_name, email, password_hash, role, identifier, department_or_field, room_or_location, is_active, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+          `)
+          .run(
+            full_name,
+            email,
+            passwordHash,
+            role,
+            identifier,
+            department_or_field,
+            role === 'dosen' ? room_or_location || 'Ruang Konsultasi Akademik' : '',
+            nowISO
+          );
+
+        const userId = Number(info.lastInsertRowid);
+
+        // Berikan jadwal ketersediaan awal yang dapat diubah oleh dosen baru
+        if (role === 'dosen') {
+          const insertSlot = db.prepare(`
+            INSERT INTO availability_slots (lecturer_id, day_of_week, start_time, end_time, slot_duration_minutes, is_active, created_at)
+            VALUES (?, ?, ?, ?, 60, 1, ?)
+          `);
+          insertSlot.run(userId, 1, '09:00', '12:00', nowISO);
+          insertSlot.run(userId, 3, '09:00', '12:00', nowISO);
+          insertSlot.run(userId, 5, '13:00', '15:00', nowISO);
+        }
+
+        logActivity(
+          userId,
+          full_name,
+          role,
+          'Registrasi Akun',
+          `Pengguna baru mendaftar sebagai ${role === 'mahasiswa' ? 'Mahasiswa/Siswa' : 'Dosen/Guru'} (${email}).`
+        );
+
+        return db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as Record<string, unknown>;
+      });
+
+      const createdRow = tx();
+      const user = serializeUser(createdRow);
+      const token = createSession(user.id);
+      res.status(201).json({ token, user });
+    } catch (err) {
+      console.error('Register error:', err);
+      res.status(500).json({ error: 'Gagal memproses pendaftaran akun. Silakan coba lagi.' });
+    }
   });
 
   // --- LOGIN ---
