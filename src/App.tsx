@@ -32,6 +32,7 @@ export function App() {
   const [publicScreen, setPublicScreen] = useState<PublicScreen>('landing');
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [activePage, setActivePage] = useState<NavPageId>('dashboard');
 
   // Workspace data
@@ -121,8 +122,35 @@ export function App() {
     [showToast]
   );
 
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const res = await apiRequest<{ user: User }>('/api/auth/me');
+        if (!active) return;
+        setUser(res.user);
+        setActivePage('dashboard');
+        await loadWorkspaceData(res.user);
+      } catch {
+        if (!active) return;
+        setAuthToken(null);
+        setUser(null);
+      } finally {
+        if (active) {
+          setAuthChecking(false);
+        }
+      }
+    }
+
+    restoreSession();
+    return () => {
+      active = false;
+    };
+  }, [loadWorkspaceData]);
+
   function handleAuthenticated(token: string, loggedInUser: User) {
-    setAuthToken(token);
+    setAuthToken(token || null);
     setUser(loggedInUser);
     setActivePage('dashboard');
     loadWorkspaceData(loggedInUser);
@@ -140,10 +168,14 @@ export function App() {
     setUser(null);
     setSummary(null);
     setAppointments([]);
+    setLecturers([]);
+    setAvailabilitySlots([]);
     setNotifications([]);
     setUnreadCount(0);
     setAdminUsers([]);
     setActivityLogs([]);
+    setPreselectedLecturerId(null);
+    setActivePage('dashboard');
     setPublicScreen('landing');
     loadPublicStatus();
   }
@@ -325,6 +357,18 @@ export function App() {
   }
 
   // --- RENDER ---
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div
+          className="h-8 w-8 rounded-full border-2 border-slate-300 border-t-[#0B1F3A] animate-spin"
+          aria-hidden="true"
+        />
+        <p className="mt-4 text-sm font-medium text-[#0B1F3A]">Memeriksa sesi BIMBINGAN-KU...</p>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <>
